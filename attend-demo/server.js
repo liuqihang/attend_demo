@@ -2,13 +2,13 @@
  * 手机验证码登录 + 手机打卡 demo 服务端（按 lxqy.md 实现）
  *
  * 功能：
- *  - 托管前端页面 public/login.html（登录）、public/app2.html（打卡）、public/app.html、public/index.html
+ *  - 托管前端页面 public/app.html（登录 + 打卡一体）
  *  - 代理 3 个后端接口，解决浏览器跨域问题，Basic Auth 密钥不下发到浏览器
  *  - 提供 locationEncrypt 的 AES 加密接口（对应 java AES256Util.encode(key, content, iv)）
  *  - 手机号白名单拦截：白名单从 phone-whitelist.conf 实时读取（改完即生效，无需重启），
  *    非白名单手机号的请求输出控制台并追加写入 app_no_phone.log
  *
- * 运行：node attend-demo/server.js   然后浏览器访问 http://localhost:6960/lxqy/login.html
+ * 运行：node attend-demo/server.js   然后浏览器访问 http://localhost:6960/lxqy/app.html
  * 依赖：无（Node 16+，仅用内置 http / https / crypto）
  */
 
@@ -366,7 +366,7 @@ const server = http.createServer(async (req, res) => {
       return await handleApi(req, res, urlObj);
     }
     // 静态文件（仅 public 目录，防目录穿越）
-    const filePath = path.join(PUBLIC_DIR, urlObj.pathname === '/' ? 'index.html' : urlObj.pathname);
+    const filePath = path.join(PUBLIC_DIR, urlObj.pathname === '/' ? 'app.html' : urlObj.pathname);
     if (!filePath.startsWith(PUBLIC_DIR)) {
       logErr('STATIC', `越权访问被拒绝: ${urlObj.pathname}`);
       return sendJson(res, 403, { error: 'forbidden' });
@@ -392,7 +392,7 @@ process.on('unhandledRejection', (e) => logErr('FATAL', '未处理的 Promise �
 
 server.listen(PORT, () => {
   ensureWhitelistFile();
-  log('BOOT', `入口页面: http://localhost:${PORT}${BASE_PATH}/login.html`);
+  log('BOOT', `入口页面: http://localhost:${PORT}${BASE_PATH}/app.html`);
   log('BOOT', `上游服务: ${BASE_URL}`);
   log('BOOT', `白名单配置: ${PHONE_WHITELIST_FILE}（实时读取，改完即生效）`);
   log('BOOT', `当前白名单: ${getAllowedPhones().join(', ')}`);
