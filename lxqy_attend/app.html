@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#1677ff">
+  <title>登录 · lxqy</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root {
+      --brand: #1677ff;
+      --brand-2: #722ed1;
+      --ok: #16a34a;
+      --err: #dc2626;
+      --busy: #d97706;
+      --line: #e6e9f0;
+      --text: #1f2430;
+      --text-2: #6b7488;
+      --radius: 22px;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      font-family: "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+      color: var(--text);
+      background: linear-gradient(160deg, #eef3ff 0%, #f7f8fc 45%, #f2f0fb 100%);
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
+      overflow-x: hidden;
+      position: relative;
+    }
+
+    /* ---------- 背景装饰光斑 ---------- */
+    .blob {
+      position: fixed; border-radius: 50%; filter: blur(72px);
+      opacity: .55; pointer-events: none; z-index: 0;
+    }
+    .blob.b1 { width: 300px; height: 300px; top: -90px; left: -70px; background: #bcd6ff; }
+    .blob.b2 { width: 260px; height: 260px; bottom: -80px; right: -60px; background: #d9c8ff; }
+    .blob.b3 { width: 200px; height: 200px; bottom: 22%; left: -100px; background: #cdeffb; }
+
+    /* ---------- 登录卡片 ---------- */
+    .card {
+      position: relative; z-index: 1;
+      width: 100%; max-width: 400px;
+      background: rgba(255, 255, 255, .86);
+      -webkit-backdrop-filter: blur(16px);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, .8);
+      border-radius: var(--radius);
+      padding: 30px 26px 26px;
+      box-shadow: 0 20px 48px rgba(31, 36, 48, .13), 0 2px 6px rgba(31, 36, 48, .04);
+      animation: fadeUp .5s cubic-bezier(.22, .8, .3, 1) both;
+    }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(18px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ---------- 品牌区 ---------- */
+    .brand { text-align: center; margin-bottom: 26px; }
+    .logo {
+      width: 54px; height: 54px; margin: 0 auto 14px;
+      border-radius: 17px;
+      background: linear-gradient(135deg, var(--brand) 0%, var(--brand-2) 100%);
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 10px 22px rgba(22, 119, 255, .32);
+    }
+    .logo svg { width: 27px; height: 27px; stroke: #fff; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .brand h1 { font-size: 21px; font-weight: 700; letter-spacing: .5px; }
+    .brand p { font-size: 12.5px; color: var(--text-2); margin-top: 7px; letter-spacing: .3px; }
+
+    /* ---------- 表单 ---------- */
+    .field { margin-bottom: 16px; }
+    .field > label {
+      display: block; font-size: 12.5px; color: var(--text-2);
+      margin-bottom: 7px; font-weight: 500;
+    }
+    .input-wrap {
+      display: flex; align-items: center;
+      background: #f7f9ff;
+      border: 1px solid #dfe4f0;
+      border-radius: 12px;
+      padding: 0 5px 0 13px;
+      transition: border-color .18s, box-shadow .18s, background .18s;
+    }
+    .input-wrap:focus-within {
+      border-color: var(--brand);
+      background: #fff;
+      box-shadow: 0 0 0 4px rgba(22, 119, 255, .12);
+    }
+    .input-wrap input {
+      flex: 1; min-width: 0;
+      border: none; outline: none; background: transparent;
+      font-family: inherit; font-size: 16px;  /* ≥16px 避免 iOS 聚焦时自动放大 */
+      color: var(--text);
+      padding: 13px 8px;
+      letter-spacing: .5px;
+    }
+    .input-wrap input::placeholder { color: #b6bccb; letter-spacing: 0; font-size: 14px; }
+    .prefix {
+      flex: none; font-size: 14px; color: var(--text-2);
+      padding-right: 11px; margin-right: 3px;
+      border-right: 1px solid var(--line);
+    }
+    .sms-btn {
+      flex: none;
+      font-family: inherit; font-size: 12.5px; font-weight: 600;
+      color: var(--brand); background: #fff;
+      border: 1px solid #cfe0ff; border-radius: 9px;
+      padding: 8px 12px; cursor: pointer;
+      transition: background .18s, color .18s, border-color .18s;
+    }
+    .sms-btn:active { background: #f0f6ff; }
+    .sms-btn:disabled {
+      color: #a8b0c0; background: #f4f5f9;
+      border-color: var(--line); cursor: not-allowed;
+    }
+
+    /* ---------- 主按钮 ---------- */
+    .submit {
+      width: 100%; margin-top: 24px;
+      font-family: inherit; font-size: 15px; font-weight: 700; letter-spacing: 3px;
+      color: #fff; border: none; border-radius: 12px;
+      padding: 14px; cursor: pointer;
+      background: linear-gradient(120deg, var(--brand) 0%, #4b8dff 55%, var(--brand-2) 140%);
+      box-shadow: 0 8px 20px rgba(22, 119, 255, .3);
+      transition: transform .12s, box-shadow .2s, opacity .2s;
+    }
+    .submit:active { transform: translateY(1px); box-shadow: 0 4px 12px rgba(22, 119, 255, .26); }
+    .submit:disabled { opacity: .6; cursor: not-allowed; box-shadow: none; transform: none; }
+
+    /* ---------- 状态 ---------- */
+    .status-row {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; margin-top: 18px; min-height: 24px;
+    }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 12px; padding: 4px 11px; border-radius: 999px;
+      background: #f1f3f9; color: var(--text-2); white-space: nowrap;
+    }
+    .pill::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .pill.ok { color: var(--ok); background: #eafaf0; }
+    .pill.err { color: var(--err); background: #fdeceb; }
+    .pill.busy { color: var(--busy); background: #fdf4e3; }
+    .pill.busy::before { animation: blink 1s infinite; }
+    @keyframes blink { 50% { opacity: .2; } }
+    .status-row .msg { font-size: 12px; color: var(--text-2); text-align: right; }
+
+    /* ---------- 调试信息（默认折叠） ---------- */
+    .link {
+      display: block; margin: 16px auto 0;
+      background: none; border: none; padding: 4px;
+      font-family: inherit; font-size: 12.5px; color: var(--text-2);
+      text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 3px;
+      cursor: pointer;
+    }
+    .link:hover { color: var(--brand); }
+    pre.result {
+      margin-top: 12px; padding: 13px 15px;
+      background: #161c2b; color: #dbe4f3;
+      border-radius: 12px;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 12px; line-height: 1.65;
+      max-height: 240px; overflow: auto;
+      white-space: pre-wrap; word-break: break-all;
+    }
+    pre.result.hidden { display: none; }
+
+    /* ---------- 轻提示 ---------- */
+    .toast {
+      position: fixed; left: 50%; bottom: calc(38px + env(safe-area-inset-bottom));
+      transform: translate(-50%, 14px);
+      max-width: 82vw;
+      padding: 11px 18px; border-radius: 11px;
+      background: rgba(31, 36, 48, .93); color: #fff;
+      font-size: 13px; line-height: 1.5; text-align: center;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, .22);
+      opacity: 0; pointer-events: none; z-index: 9;
+      transition: opacity .22s, transform .22s;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+    .toast.err { background: rgba(190, 30, 24, .95); }
+  </style>
+</head>
+<body>
+  <span class="blob b1"></span>
+  <span class="blob b2"></span>
+  <span class="blob b3"></span>
+
+  <main class="card">
+    <div class="brand">
+      <div class="logo">
+        <svg viewBox="0 0 24 24">
+          <path d="M12 21s7-5.6 7-11a7 7 0 1 0-14 0c0 5.4 7 11 7 11z"></path>
+          <circle cx="12" cy="10" r="2.6"></circle>
+        </svg>
+      </div>
+      <h1>attend</h1>
+      <p>v20261029_1</p>
+    </div>
+
+    <form id="loginForm" novalidate>
+      <div class="field">
+        <label for="phone">手机号</label>
+        <div class="input-wrap">
+          <span class="prefix">+86</span>
+          <input id="phone" type="tel" inputmode="numeric" maxlength="11"
+                 autocomplete="tel" value="18900126960" placeholder="请输入 11 位手机号">
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="phoneCode">短信验证码</label>
+        <div class="input-wrap">
+          <input id="phoneCode" type="tel" inputmode="numeric" maxlength="6"
+                 autocomplete="one-time-code" placeholder="请输入收到的验证码">
+          <button type="button" class="sms-btn" id="smsBtn">获取验证码</button>
+        </div>
+      </div>
+
+      <button type="submit" class="submit" id="loginBtn">Login</button>
+    </form>
+
+    <div class="status-row">
+      <span class="pill" id="loginStatus">未登录</span>
+      <span class="msg" id="statusMsg"></span>
+    </div>
+
+    <button type="button" class="link" id="toggleResult">查看登录返回信息</button>
+    <pre class="result hidden" id="loginResult">（暂无数据）</pre>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    // 服务端代理前缀（与 server.js 的 BASE_PATH 保持一致）
+    const API_BASE = '/lxqy';
+    // 登录成功后写入 sessionStorage，供后续打卡页面读取
+    const STORAGE_KEY = 'lxqy_login';
+
+    // ==================== 轻提示 ====================
+    let toastTimer = null;
+    function toast(text, isErr) {
+      const el = $('toast');
+      el.textContent = text;
+      el.className = 'toast show' + (isErr ? ' err' : '');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.className = 'toast' + (isErr ? ' err' : ''); }, 2200);
+    }
+
+    function setStatus(type, text, msg) {
+      const el = $('loginStatus');
+      el.className = 'pill ' + (type || '');
+      el.textContent = text;
+      $('statusMsg').textContent = msg || '';
+    }
+
+    // ==================== 验证码倒计时（60s，刷新页面继续计时） ====================
+    const SMS_CD_KEY = 'lxqy_sms_countdown';
+    const SMS_CD_SECONDS = 60;
+    let smsSending = false;   // 请求进行中，防重复提交
+    let smsTimer = null;
+
+    function smsLeftSeconds() {
+      const phone = $('phone').value.trim();
+      try {
+        const o = JSON.parse(localStorage.getItem(SMS_CD_KEY) || 'null');
+        if (!o || o.phone !== phone) return 0;   // 换手机号后重新计时
+        return Math.max(0, Math.ceil((o.end - Date.now()) / 1000));
+      } catch (e) {
+        return 0;
+      }
+    }
+
+    // 按当前状态刷新按钮：倒计时中 > 请求中 > 可点击
+    function renderSmsBtn() {
+      const left = smsLeftSeconds();
+      if (left > 0) {
+        $('smsBtn').disabled = true;
+        $('smsBtn').textContent = left + 's 后重试';
+        return true;
+      }
+      if (smsTimer) { clearInterval(smsTimer); smsTimer = null; }
+      $('smsBtn').disabled = smsSending;
+      $('smsBtn').textContent = smsSending ? '发送中…' : '获取验证码';
+      return false;
+    }
+
+    function startSmsCountdown(phone) {
+      localStorage.setItem(SMS_CD_KEY, JSON.stringify({ phone, end: Date.now() + SMS_CD_SECONDS * 1000 }));
+      if (smsTimer) clearInterval(smsTimer);
+      smsTimer = setInterval(() => { if (!renderSmsBtn()) clearInterval(smsTimer); }, 500);
+      renderSmsBtn();
+    }
+
+    // 发送失败时释放倒计时，允许立即重试
+    function clearSmsCountdown() {
+      localStorage.removeItem(SMS_CD_KEY);
+      if (smsTimer) { clearInterval(smsTimer); smsTimer = null; }
+      renderSmsBtn();
+    }
+
+    $('phone').oninput = renderSmsBtn;
+    renderSmsBtn();
+
+    // ==================== 获取验证码 ====================
+    $('smsBtn').onclick = async () => {
+      if (smsSending) return;             // 防重复提交
+      if (smsLeftSeconds() > 0) return;   // 倒计时中不可点
+
+      const phone = $('phone').value.trim();
+      if (!/^1\d{10}$/.test(phone)) return toast('请输入正确的 11 位手机号', true);
+
+      smsSending = true;
+      renderSmsBtn();
+      setStatus('busy', '请求中…');
+      try {
+        const r = await fetch(`${API_BASE}/api/getSmsCode?username=` + encodeURIComponent(phone));
+        const json = await r.json();
+        $('loginResult').textContent = '【getSmsCode】\n' + JSON.stringify(json, null, 2);
+        if (json.body && json.body.success) {
+          setStatus('ok', '验证码已发送', '请查看手机短信');
+          startSmsCountdown(phone);
+        } else {
+          setStatus('err', '获取失败', (json.body && json.body.message) || '');
+          clearSmsCountdown();
+        }
+      } catch (e) {
+        $('loginResult').textContent = '请求异常：' + e.message;
+        setStatus('err', '请求失败', e.message);
+        clearSmsCountdown();
+      }
+      smsSending = false;
+      renderSmsBtn();
+    };
+
+    // ==================== 登录 ====================
+    let loggingIn = false;
+
+    async function doLogin() {
+      if (loggingIn) return;              // 防重复提交
+
+      const phone = $('phone').value.trim();
+      const phoneCode = $('phoneCode').value.trim();
+      if (!/^1\d{10}$/.test(phone)) return toast('请输入正确的 11 位手机号', true);
+      if (!phoneCode) return toast('请输入短信验证码', true);
+
+      loggingIn = true;
+      const btn = $('loginBtn');
+      btn.disabled = true;
+      btn.textContent = '登录中…';
+      setStatus('busy', '登录中…');
+      try {
+        const r = await fetch(`${API_BASE}/api/loginBySmsCode`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phone, phoneCode, username: phone }),
+        });
+        const json = await r.json();
+        $('loginResult').textContent = '【loginBySmsCode】\n' + JSON.stringify(json, null, 2);
+
+        if (json.body && json.body.success) {
+          // 登录态存入 sessionStorage，供后续页面使用
+          sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ phone, data: json.body.data }));
+          localStorage.removeItem(SMS_CD_KEY);   // 登录成功后不再需要倒计时
+          setStatus('ok', '登录成功', 'accessToken 已获取');
+          toast('登录成功');
+          // 登录成功后进入打卡页
+          setTimeout(() => location.replace('attend.html'), 600);
+        } else {
+          sessionStorage.removeItem(STORAGE_KEY);
+          setStatus('err', '登录失败', (json.body && json.body.message) || '请检查验证码');
+          toast((json.body && json.body.message) || '登录失败，请检查验证码', true);
+        }
+      } catch (e) {
+        $('loginResult').textContent = '请求异常：' + e.message;
+        setStatus('err', '登录异常', e.message);
+        toast('网络异常：' + e.message, true);
+      }
+      loggingIn = false;
+      btn.disabled = false;
+      btn.textContent = '登 录';
+    }
+
+    // 表单提交（回车或点击按钮都走这里）
+    $('loginForm').onsubmit = (e) => { e.preventDefault(); doLogin(); };
+
+    // ==================== 返回信息折叠 ====================
+    $('toggleResult').onclick = () => {
+      const hidden = $('loginResult').classList.toggle('hidden');
+      $('toggleResult').textContent = hidden ? '查看登录返回信息' : '收起登录返回信息';
+    };
+  </script>
+</body>
+</html>

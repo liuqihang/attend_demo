@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#1677ff">
+  <title>打卡 · lxqy</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    :root {
+      --brand: #1677ff;
+      --brand-2: #722ed1;
+      --ok: #16a34a;
+      --err: #dc2626;
+      --busy: #d97706;
+      --line: #e6e9f0;
+      --text: #1f2430;
+      --text-2: #6b7488;
+      --radius: 20px;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      font-family: "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+      color: var(--text);
+      background: linear-gradient(160deg, #eef3ff 0%, #f7f8fc 45%, #f2f0fb 100%);
+      background-attachment: fixed;
+      min-height: 100vh;
+      min-height: 100dvh;
+      padding: calc(18px + env(safe-area-inset-top)) 14px calc(28px + env(safe-area-inset-bottom));
+      position: relative;
+      overflow-x: hidden;
+    }
+    .blob { position: fixed; border-radius: 50%; filter: blur(72px); opacity: .5; pointer-events: none; z-index: 0; }
+    .blob.b1 { width: 280px; height: 280px; top: -100px; left: -80px; background: #bcd6ff; }
+    .blob.b2 { width: 240px; height: 240px; bottom: -90px; right: -70px; background: #d9c8ff; }
+
+    .wrap { position: relative; z-index: 1; max-width: 560px; margin: 0 auto; }
+
+    /* ---------- 顶部 ---------- */
+    .hero {
+      background: linear-gradient(120deg, var(--brand) 0%, #4b8dff 55%, var(--brand-2) 130%);
+      border-radius: var(--radius);
+      padding: 20px 22px;
+      color: #fff;
+      box-shadow: 0 14px 30px rgba(22, 119, 255, .26);
+      display: flex; align-items: center; gap: 14px;
+      margin-bottom: 16px;
+      animation: fadeUp .45s cubic-bezier(.22, .8, .3, 1) both;
+    }
+    .hero .logo {
+      width: 44px; height: 44px; flex: none; border-radius: 14px;
+      background: rgba(255, 255, 255, .2);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .hero .logo svg { width: 23px; height: 23px; stroke: #fff; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .hero h1 { font-size: 17px; letter-spacing: .5px; }
+    .hero p { font-size: 12px; opacity: .88; margin-top: 5px; }
+    .hero .right { margin-left: auto; text-align: right; }
+
+    /* ---------- 卡片 ---------- */
+    .card {
+      background: rgba(255, 255, 255, .88);
+      -webkit-backdrop-filter: blur(16px);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, .8);
+      border-radius: var(--radius);
+      padding: 20px 20px 22px;
+      margin-bottom: 14px;
+      box-shadow: 0 14px 34px rgba(31, 36, 48, .09);
+      animation: fadeUp .45s cubic-bezier(.22, .8, .3, 1) both;
+    }
+    .card:nth-of-type(2) { animation-delay: .06s; }
+    .card:nth-of-type(3) { animation-delay: .12s; }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(16px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+    .badge {
+      width: 25px; height: 25px; flex: none; border-radius: 9px;
+      background: linear-gradient(135deg, var(--brand), var(--brand-2));
+      color: #fff; font-size: 12.5px; font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 4px 10px rgba(22, 119, 255, .28);
+    }
+    .card-head h2 { font-size: 14.5px; font-weight: 700; }
+    .card-head .sub { font-size: 11.5px; color: var(--text-2); font-weight: 400; margin-left: 5px; }
+    .head-right { margin-left: auto; }
+
+    /* ---------- 状态胶囊 ---------- */
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 11.5px; padding: 4px 10px; border-radius: 999px;
+      background: #f1f3f9; color: var(--text-2); white-space: nowrap;
+    }
+    .pill::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .pill.on-brand { color: #fff; background: rgba(255, 255, 255, .22); }
+    .pill.ok { color: var(--ok); background: #eafaf0; }
+    .pill.err { color: var(--err); background: #fdeceb; }
+    .pill.busy { color: var(--busy); background: #fdf4e3; }
+    .pill.busy::before { animation: blink 1s infinite; }
+    @keyframes blink { 50% { opacity: .2; } }
+
+    /* ---------- 地图 ---------- */
+    #map { height: 300px; border-radius: 14px; border: 1px solid var(--line); overflow: hidden; background: #f4f6fb; }
+    .map-fallback {
+      height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; font-size: 13px; line-height: 1.9; color: var(--text-2); padding: 0 24px;
+    }
+    .map-tip { font-size: 11.5px; color: var(--text-2); margin-top: 9px; line-height: 1.7; }
+    .map-tip.warn { color: var(--err); }
+
+    /* ---------- 表单 ---------- */
+    .field { margin-top: 14px; }
+    .field > label { display: block; font-size: 12.5px; color: var(--text-2); margin-bottom: 7px; font-weight: 500; }
+    .coord-grid { display: flex; gap: 10px; }
+    .coord-grid .field { flex: 1; margin-top: 0; }
+    .input-wrap {
+      display: flex; align-items: center;
+      background: #f7f9ff; border: 1px solid #dfe4f0; border-radius: 12px;
+      padding: 0 12px;
+      transition: border-color .18s, box-shadow .18s, background .18s;
+    }
+    .input-wrap:focus-within { border-color: var(--brand); background: #fff; box-shadow: 0 0 0 4px rgba(22, 119, 255, .12); }
+    .input-wrap input, .input-wrap textarea {
+      flex: 1; min-width: 0; border: none; outline: none; background: transparent;
+      font-family: Consolas, "Courier New", monospace; font-size: 15px; color: var(--text);
+      padding: 12px 0; letter-spacing: .3px;
+    }
+    .input-wrap input::placeholder { color: #b6bccb; letter-spacing: 0; }
+
+    .row { display: flex; gap: 10px; align-items: flex-end; }
+    .row .grow { flex: 1; }
+
+    /* ---------- 按钮 ---------- */
+    button {
+      font-family: inherit; font-size: 13px; font-weight: 600;
+      border: none; border-radius: 11px; padding: 11px 18px; cursor: pointer;
+      background: linear-gradient(120deg, var(--brand), #4b8dff);
+      color: #fff; box-shadow: 0 8px 18px rgba(22, 119, 255, .28);
+      transition: transform .12s, box-shadow .2s, opacity .2s, color .18s, border-color .18s, background .18s;
+    }
+    button:active { transform: translateY(1px); }
+    button:disabled { opacity: .55; cursor: not-allowed; box-shadow: none; transform: none; }
+    button.ghost {
+      background: #fff; color: var(--text-2);
+      border: 1px solid #dfe4f0; box-shadow: none; font-weight: 500;
+    }
+    button.ghost:hover { color: var(--brand); border-color: #cfe0ff; }
+    button.ghost.on-dark { background: rgba(255, 255, 255, .18); color: #fff; border-color: rgba(255, 255, 255, .5); }
+    button.small { padding: 8px 13px; font-size: 12.5px; border-radius: 10px; }
+    button.block { width: 100%; }
+    .actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
+    .actions .fill { flex: 1; }
+
+    /* ---------- 坐标结果 ---------- */
+    .dist { font-size: 11.5px; color: var(--text-2); margin-top: 9px; }
+    .dist b { color: var(--brand); font-weight: 700; }
+
+    /* ---------- 加密结果 ---------- */
+    .enc-box { margin-top: 14px; border: 1px solid #d9ecdd; background: #f7fdfa; border-radius: 13px; padding: 14px 15px; }
+    .enc-box .title { font-size: 12.5px; font-weight: 700; color: var(--ok); margin-bottom: 9px; }
+    .kv { display: flex; gap: 8px; font-size: 11.5px; margin-bottom: 6px; align-items: baseline; }
+    .kv .kk { flex: none; width: 100px; color: var(--text-2); }
+    .kv .vv { font-family: Consolas, monospace; word-break: break-all; color: #26324a; line-height: 1.6; }
+
+    /* ---------- 打卡参数 ---------- */
+    .param-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .param-head label { font-size: 12.5px; color: var(--text-2); font-weight: 500; }
+    pre {
+      margin-top: 11px; padding: 13px 15px;
+      background: #161c2b; color: #dbe4f3; border-radius: 13px;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 11.5px; line-height: 1.65;
+      max-height: 260px; overflow: auto;
+      white-space: pre-wrap; word-break: break-all;
+    }
+    textarea.edit {
+      width: 100%; margin-top: 11px; padding: 12px 14px; min-height: 220px;
+      background: #161c2b; color: #dbe4f3; border: 1px solid #2a3550; border-radius: 13px;
+      font-family: Consolas, "Courier New", monospace; font-size: 11.5px; line-height: 1.65;
+      resize: vertical; outline: none; -webkit-appearance: none;
+    }
+    textarea.edit:focus { border-color: var(--brand); }
+
+    /* 未登录：参数隐藏 + 模糊占位 */
+    .locked { margin-top: 11px; border-radius: 13px; padding: 16px; position: relative; overflow: hidden;
+      background: #f4f6fb; border: 1px dashed #d5dbe9; }
+    .locked .lock-body { filter: blur(5px); opacity: .55; user-select: none; pointer-events: none;
+      font-family: Consolas, monospace; font-size: 11.5px; line-height: 1.8; color: #46506a; }
+    .locked .lock-body i { display: inline-block; height: 8px; margin: 0 2px 2px 0; border-radius: 4px;
+      background: #b9c2d6; vertical-align: middle; }
+    .locked .lock-mask {
+      position: absolute; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 8px; text-align: center;
+      background: linear-gradient(180deg, rgba(255, 255, 255, .35), rgba(255, 255, 255, .78));
+      font-size: 12.5px; color: var(--text-2);
+    }
+    .locked .lock-mask svg { width: 22px; height: 22px; stroke: var(--text-2); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .hint { font-size: 11.5px; color: var(--text-2); margin-top: 9px; line-height: 1.7; }
+    .hint.warn { color: var(--err); }
+
+    /* ---------- 轻提示 ---------- */
+    .toast {
+      position: fixed; left: 50%; bottom: calc(38px + env(safe-area-inset-bottom));
+      transform: translate(-50%, 14px); max-width: 82vw;
+      padding: 11px 18px; border-radius: 11px;
+      background: rgba(31, 36, 48, .93); color: #fff;
+      font-size: 13px; line-height: 1.5; text-align: center;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, .22);
+      opacity: 0; pointer-events: none; z-index: 9;
+      transition: opacity .22s, transform .22s;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+    .toast.err { background: rgba(190, 30, 24, .95); }
+  </style>
+</head>
+<body>
+  <span class="blob b1"></span>
+  <span class="blob b2"></span>
+
+  <div class="wrap">
+
+    <!-- ==================== 顶部 ==================== -->
+    <div class="hero">
+      <div class="logo">
+        <svg viewBox="0 0 24 24">
+          <path d="M12 21s7-5.6 7-11a7 7 0 1 0-14 0c0 5.4 7 11 7 11z"></path>
+          <circle cx="12" cy="10" r="2.6"></circle>
+        </svg>
+      </div>
+      <div>
+        <h1>提交打卡</h1>
+        <p id="heroPhone">未登录</p>
+      </div>
+      <div class="right">
+        <span class="pill on-brand" id="loginStatus">未登录</span>
+        <div style="margin-top:8px"><button class="ghost on-dark small" id="loginBtn">去登录</button></div>
+      </div>
+    </div>
+
+    <!-- ==================== 步骤 1：地图选点 ==================== -->
+    <div class="card">
+      <div class="card-head">
+        <div class="badge">1</div>
+        <h2>选择打卡坐标<span class="sub">点击地图选点</span></h2>
+        <div class="head-right"><span class="pill" id="coordStatus">待选坐标</span></div>
+      </div>
+
+      <div id="map"></div>
+      <div class="map-tip" id="mapTip">点击地图选点，蓝圈为圆心 500 米参考范围。底图为高德（GCJ-02），选出的坐标会自动换算为 WGS84。</div>
+
+      <div class="coord-grid field">
+        <div class="field">
+          <label for="finalLat">最终纬度 lat（可手动修改）</label>
+          <div class="input-wrap"><input id="finalLat" type="text" inputmode="decimal" placeholder="如 30.494547"></div>
+        </div>
+        <div class="field">
+          <label for="finalLng">最终经度 lng（可手动修改）</label>
+          <div class="input-wrap"><input id="finalLng" type="text" inputmode="decimal" placeholder="如 114.381254"></div>
+        </div>
+      </div>
+
+      <div class="dist" id="distInfo">尚未选择坐标。</div>
+
+      <div class="actions">
+        <button class="ghost small" id="recenterBtn">回到圆心</button>
+      </div>
+
+      <div class="enc-box" id="encryptBox" style="display:none">
+        <div class="title">locationEncrypt 已自动生成</div>
+        <div class="kv"><span class="kk">AES key/iv</span><span class="vv" id="encKey"></span></div>
+        <div class="kv"><span class="kk">明文内容</span><span class="vv" id="encContent"></span></div>
+        <div class="kv"><span class="kk">locationEncrypt</span><span class="vv" id="encValue"></span></div>
+      </div>
+    </div>
+
+    <!-- ==================== 步骤 2：打卡参数 ==================== -->
+    <div class="card">
+      <div class="card-head">
+        <div class="badge">2</div>
+        <h2>打卡请求参数<span class="sub">locationEncrypt 自动生成</span></h2>
+        <div class="head-right"><span class="pill" id="paramStatus">已隐藏</span></div>
+      </div>
+
+      <!-- 未登录：隐藏 + 模糊占位（真实参数不进 DOM） -->
+      <div class="locked" id="paramLocked">
+        <div class="lock-body" aria-hidden="true">
+          {<br>
+          &nbsp;&nbsp;"accountNo": <i style="width:86px"></i>,<br>
+          &nbsp;&nbsp;"attendPlaceName": <i style="width:150px"></i>,<br>
+          &nbsp;&nbsp;"city": <i style="width:52px"></i>,<br>
+          &nbsp;&nbsp;"deviceVo": { <i style="width:120px"></i> },<br>
+          &nbsp;&nbsp;"locationEncrypt": <i style="width:180px"></i>,<br>
+          &nbsp;&nbsp;"orgNo": <i style="width:74px"></i>,<br>
+          &nbsp;&nbsp;"tbUuid": <i style="width:160px"></i>,<br>
+          &nbsp;&nbsp;"userName": <i style="width:60px"></i>
+          }
+        </div>
+        <div class="lock-mask">
+          <svg viewBox="0 0 24 24"><rect x="4" y="10.5" width="16" height="10" rx="2.5"></rect><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"></path></svg>
+          <span>登录后可查看打卡参数</span>
+        </div>
+      </div>
+
+      <!-- 已登录：真实参数 -->
+      <div id="paramArea" style="display:none">
+        <div class="param-head">
+          <label>打卡请求参数</label>
+          <button class="ghost small" id="editParamsBtn">编辑参数</button>
+        </div>
+        <pre id="attendBody"></pre>
+
+        <div id="paramEditArea" style="display:none">
+          <textarea class="edit" id="attendBodyEdit" spellcheck="false"></textarea>
+          <div class="actions">
+            <button class="small" id="saveParamsBtn">保存参数</button>
+            <button class="ghost small" id="cancelParamsBtn">取消</button>
+            <button class="ghost small" id="resetParamsBtn">恢复默认</button>
+          </div>
+          <div class="hint">locationEncrypt 由所选坐标自动生成，保存时会忽略你手改的该项。</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== 步骤 3：提交 ==================== -->
+    <div class="card">
+      <div class="card-head">
+        <div class="badge">3</div>
+        <h2>提交打卡<span class="sub">需登录且已选坐标</span></h2>
+        <div class="head-right"><span class="pill" id="submitStatus">待提交</span></div>
+      </div>
+
+      <div class="actions">
+        <button class="block fill" id="attendBtn" disabled>提交打卡</button>
+      </div>
+      <div class="hint" id="submitHint">未登录状态下不可提交打卡。</div>
+
+      <pre id="attendResult">（未打卡）</pre>
+    </div>
+
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    // 服务端代理前缀（与 server.js 的 BASE_PATH 保持一致）
+    const API_BASE = '/lxqy';
+    // 与登录页（app.html）约定的登录信息键名
+    const STORAGE_KEY = 'lxqy_login';
+    // 与登录页共用的短信倒计时键（重新登录时一并清掉）
+    const SMS_CD_KEY = 'lxqy_sms_countdown';
+    // 圆心（WGS84）
+    const CENTER = [30.49454686, 114.38125357];
+
+    // 打卡固定参数（locationEncrypt 由所选坐标生成，其余固定）
+    const FIXED_ATTEND_BODY = {
+      accountNo: 'liuxiangqiuying.1ih',
+      attendPlaceName: '中国湖北省武汉市洪山区关山街道楚平路',
+      city: '武汉市',
+      deviceVo: {
+        identifyNo: '',
+        mobileId: '202605280053134368150900998034823959862621898391',
+        mobileSys: '26.5.2',
+        mobileType: 'iPhone 17 Pro',
+        warnType: 0,
+      },
+      employeeType: '01',
+      lastDayFlag: 0,
+      locationEncrypt: '',
+      orgNo: 'JXJK001625',
+      tbUuid: '6d5e4298294e414f916e9a495baf0e46',
+      userName: '刘向秋莹',
+    };
+
+    // 用登录返回的 userLoginInfoVo 覆盖身份字段，构建本次登录的参数基线
+    // （缺哪个字段就回落到 FIXED_ATTEND_BODY 的默认值，保证请求体结构不变）
+    function buildAttendBase(vo) {
+      vo = vo || {};
+      return {
+        ...FIXED_ATTEND_BODY,
+        accountNo: vo.accountNo || FIXED_ATTEND_BODY.accountNo,
+        employeeType: vo.employeeType || FIXED_ATTEND_BODY.employeeType,
+        orgNo: vo.orgNo || FIXED_ATTEND_BODY.orgNo,
+        tbUuid: vo.tbUuid || FIXED_ATTEND_BODY.tbUuid,
+        userName: vo.userName || FIXED_ATTEND_BODY.userName,
+      };
+    }
+
+    // ==================== 状态 ====================
+    let loginData = null;         // 登录返回的 data（accessToken / userLoginInfoVo）
+    let loginPhone = '';
+    let locationEncrypt = '';     // 自动生成的密文
+    let finalLat = '', finalLng = '';
+    let attendBase = JSON.parse(JSON.stringify(FIXED_ATTEND_BODY));  // 参数基线，可编辑
+
+    // ==================== 轻提示 / 状态 ====================
+    let toastTimer = null;
+    function toast(text, isErr) {
+      const el = $('toast');
+      el.textContent = text;
+      el.className = 'toast show' + (isErr ? ' err' : '');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.className = 'toast' + (isErr ? ' err' : ''); }, 2200);
+    }
+    function setPill(el, type, text) {
+      el.className = 'pill ' + (type || '');
+      el.textContent = text;
+    }
+
+    // ==================== 工具 ====================
+    // 两点间距离（米），Haversine
+    function distanceMeters(lat1, lng1, lat2, lng2) {
+      const R = 6371008.8, rad = Math.PI / 180;
+      const dLat = (lat2 - lat1) * rad, dLng = (lng2 - lng1) * rad;
+      const a = Math.sin(dLat / 2) ** 2
+        + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLng / 2) ** 2;
+      return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
+    }
+
+    // WGS84 <-> GCJ-02（火星坐标）互转，标准算法
+    const GCJ = (() => {
+      const PI = Math.PI, A = 6378245.0, EE = 0.00669342162296594323;
+      const outOfChina = (lng, lat) => !(lng > 73.66 && lng < 135.05 && lat > 3.86 && lat < 53.55);
+      const tLat = (x, y) => {
+        let r = -100 + 2 * x + 3 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x));
+        r += (20 * Math.sin(6 * x * PI) + 20 * Math.sin(2 * x * PI)) * 2 / 3;
+        r += (20 * Math.sin(y * PI) + 40 * Math.sin(y / 3 * PI)) * 2 / 3;
+        r += (160 * Math.sin(y / 12 * PI) + 320 * Math.sin(y * PI / 30)) * 2 / 3;
+        return r;
+      };
+      const tLng = (x, y) => {
+        let r = 300 + x + 2 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * Math.sqrt(Math.abs(x));
+        r += (20 * Math.sin(6 * x * PI) + 20 * Math.sin(2 * x * PI)) * 2 / 3;
+        r += (20 * Math.sin(x * PI) + 40 * Math.sin(x / 3 * PI)) * 2 / 3;
+        r += (150 * Math.sin(x / 12 * PI) + 300 * Math.sin(x / 30 * PI)) * 2 / 3;
+        return r;
+      };
+      function wgsToGcj(lat, lng) {
+        if (outOfChina(lng, lat)) return [lat, lng];
+        let dLat = tLat(lng - 105, lat - 35), dLng = tLng(lng - 105, lat - 35);
+        const radLat = lat / 180 * PI;
+        let magic = Math.sin(radLat);
+        magic = 1 - EE * magic * magic;
+        const sqrtMagic = Math.sqrt(magic);
+        dLat = (dLat * 180) / ((A * (1 - EE)) / (magic * sqrtMagic) * PI);
+        dLng = (dLng * 180) / (A / sqrtMagic * Math.cos(radLat) * PI);
+        return [lat + dLat, lng + dLng];
+      }
+      // 反向：一次差值逼近，误差约 1 米
+      function gcjToWgs(lat, lng) {
+        if (outOfChina(lng, lat)) return [lat, lng];
+        const [gLat, gLng] = wgsToGcj(lat, lng);
+        return [lat * 2 - gLat, lng * 2 - gLng];
+      }
+      return { wgsToGcj, gcjToWgs };
+    })();
+
+    const centerGcj = GCJ.wgsToGcj(CENTER[0], CENTER[1]);
+
+    // ==================== 登录态 ====================
+    function readSession() {
+      try { return JSON.parse(sessionStorage.getItem(STORAGE_KEY) || 'null'); } catch (e) { return null; }
+    }
+
+    function applySession(session) {
+      if (session && session.data) {
+        loginData = session.data;
+        loginPhone = session.phone || '';
+        // 身份字段以登录返回为准（orgNo / accountNo / tbUuid / userName / employeeType）
+        const vo = loginData.userLoginInfoVo || {};
+        attendBase = buildAttendBase(vo);
+        const missed = ['orgNo', 'accountNo', 'tbUuid', 'userName', 'employeeType'].filter(k => !vo[k]);
+        if (missed.length) toast('登录返回缺少 ' + missed.join('/') + '，已使用默认值', true);
+        setPill($('loginStatus'), 'ok', '已登录');
+        $('heroPhone').textContent = '手机号 ' + (loginPhone || '-');
+        $('loginBtn').textContent = '重新登录';
+        $('paramLocked').style.display = 'none';
+        $('paramArea').style.display = 'block';
+        setPill($('paramStatus'), 'ok', '可见');
+        renderAttendBody();
+      } else {
+        loginData = null; loginPhone = '';
+        setPill($('loginStatus'), '', '未登录');
+        $('heroPhone').textContent = '未登录';
+        $('loginBtn').textContent = '去登录';
+        $('paramLocked').style.display = 'block';
+        $('paramArea').style.display = 'none';
+        setPill($('paramStatus'), '', '已隐藏');
+        $('encryptBox').style.display = 'none';
+      }
+      refreshSubmitState();
+      scheduleEncrypt();
+    }
+
+    // 重新登录：清空登录态与短信倒计时，界面回到未登录状态，再跳登录页
+    $('loginBtn').onclick = () => {
+      sessionStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(SMS_CD_KEY);
+      applySession(null);
+      location.href = 'app.html';
+    };
+
+    // ==================== 步骤1：坐标 ====================
+    function updateDist() {
+      const info = $('distInfo');
+      if (!finalLat || !finalLng) { info.textContent = '尚未选择坐标。'; return; }
+      const lat = Number(finalLat), lng = Number(finalLng);
+      if (!isFinite(lat) || !isFinite(lng)) { info.textContent = '坐标格式不正确。'; return; }
+      const d = distanceMeters(lat, lng, CENTER[0], CENTER[1]);
+      info.innerHTML = '距圆心 <b>' + (d >= 1000 ? (d / 1000).toFixed(2) + ' 公里' : d.toFixed(1) + ' 米') + '</b>';
+    }
+
+    // 坐标变化统一入口（地图选点 / 手动输入都走这里）
+    function setFinal(lat, lng, fromInput) {
+      finalLat = String(lat == null ? '' : lat).trim();
+      finalLng = String(lng == null ? '' : lng).trim();
+      if (!fromInput) {
+        $('finalLat').value = finalLat;
+        $('finalLng').value = finalLng;
+      }
+      locationEncrypt = '';    // 坐标变化 → 旧密文失效
+      updateDist();
+      renderAttendBody();
+      setPill($('coordStatus'), finalLat && finalLng ? 'ok' : '', finalLat && finalLng ? '已选坐标' : '待选坐标');
+      refreshSubmitState();
+      scheduleEncrypt();
+    }
+
+    $('finalLat').oninput = () => setFinal($('finalLat').value, $('finalLng').value, true);
+    $('finalLng').oninput = () => setFinal($('finalLat').value, $('finalLng').value, true);
+
+    // ---- 地图（Leaflet + 高德瓦片，高德为 GCJ-02，提交统一用 WGS84）----
+    let map = null, pickMarker = null;
+
+    if (typeof L === 'undefined') {
+      $('map').innerHTML = '<div class="map-fallback">地图组件加载失败（无法访问 unpkg.com）。<br>可直接在下方输入经纬度后提交。</div>';
+      $('mapTip').classList.add('warn');
+      $('mapTip').textContent = '底图不可用，请在下方手动输入坐标。';
+      $('recenterBtn').disabled = true;
+    } else {
+      map = L.map('map').setView(centerGcj, 16);
+      L.tileLayer('https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}', {
+        subdomains: '1234', maxZoom: 18, attribution: '© 高德地图',
+      }).addTo(map);
+      L.circle(centerGcj, { radius: 500, color: '#1677ff', fillOpacity: 0.08 }).addTo(map);
+      L.marker(centerGcj).addTo(map).bindPopup('参考圆心');
+
+      // 瓦片持续加载失败时给出提示，而不是只留一片空白
+      let tileErr = 0, tileWarned = false;
+      map.on('tileerror', () => {
+        if (tileWarned || ++tileErr < 4) return;
+        tileWarned = true;
+        $('mapTip').classList.add('warn');
+        $('mapTip').textContent = '底图加载失败（网络无法访问高德瓦片服务）。可直接在下方手动输入坐标。';
+      });
+
+      map.on('click', (e) => {
+        const { lat, lng } = e.latlng;              // 高德底图 → GCJ-02
+        if (pickMarker) map.removeLayer(pickMarker);
+        pickMarker = L.circleMarker([lat, lng], {
+          radius: 8, color: '#dc2626', fillColor: '#dc2626', fillOpacity: 0.75,
+        }).addTo(map);
+        const [wLat, wLng] = GCJ.gcjToWgs(lat, lng);   // 转回 WGS84 再使用
+        setFinal(wLat.toFixed(6), wLng.toFixed(6));
+      });
+
+      $('recenterBtn').onclick = () => map.setView(centerGcj, 16);
+    }
+
+    // ==================== locationEncrypt 自动生成 ====================
+    let encTimer = null;
+
+    function scheduleEncrypt() {
+      clearTimeout(encTimer);
+      if (!finalLat || !finalLng) {
+        $('encryptBox').style.display = 'none';
+        return;
+      }
+      if (!loginData) {
+        $('encryptBox').style.display = 'none';
+        return;
+      }
+      encTimer = setTimeout(doEncrypt, 150);
+    }
+
+    async function doEncrypt() {
+      try {
+        const r = await fetch(`${API_BASE}/api/encryptLocation`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            accessToken: loginData.accessToken,
+            tbUuid: loginData.userLoginInfoVo.tbUuid,
+            lat: finalLat, lng: finalLng,
+          }),
+        });
+        const json = await r.json();
+        if (!json.locationEncrypt) {
+          $('encryptBox').style.display = 'none';
+          return;
+        }
+        locationEncrypt = json.locationEncrypt;
+        $('encKey').textContent = json.key;
+        $('encContent').textContent = json.content;
+        $('encValue').textContent = json.locationEncrypt;
+        $('encryptBox').style.display = 'block';
+        renderAttendBody();
+        refreshSubmitState();
+      } catch (e) {
+        $('encryptBox').style.display = 'none';
+      }
+    }
+
+    // ==================== 步骤2：打卡参数 ====================
+    function currentAttendBody() {
+      return {
+        ...attendBase,
+        locationEncrypt: locationEncrypt || '<待生成>',
+      };
+    }
+
+    function renderAttendBody() {
+      // 未登录不渲染真实参数
+      if (!loginData) { $('attendBody').textContent = ''; return; }
+      $('attendBody').textContent = JSON.stringify(currentAttendBody(), null, 2);
+    }
+
+    $('editParamsBtn').onclick = () => {
+      $('attendBodyEdit').value = JSON.stringify(attendBase, null, 2);
+      $('attendBody').style.display = 'none';
+      $('paramEditArea').style.display = 'block';
+      $('editParamsBtn').disabled = true;
+      $('editParamsBtn').textContent = '编辑中…';
+    };
+
+    $('saveParamsBtn').onclick = () => {
+      let parsed;
+      try {
+        parsed = JSON.parse($('attendBodyEdit').value);
+      } catch (e) {
+        return toast('JSON 格式错误，无法保存：' + e.message, true);
+      }
+      delete parsed.locationEncrypt;    // locationEncrypt 由所选坐标自动生成
+      attendBase = parsed;
+      closeParamEdit();
+      toast('参数已保存');
+    };
+
+    $('cancelParamsBtn').onclick = () => closeParamEdit();
+
+    $('resetParamsBtn').onclick = () => {
+      // 重置恢复的是本次登录的动态基线（未登录时为固定默认值）
+      attendBase = buildAttendBase(loginData && loginData.userLoginInfoVo);
+      $('attendBodyEdit').value = JSON.stringify(attendBase, null, 2);
+    };
+
+    function closeParamEdit() {
+      $('paramEditArea').style.display = 'none';
+      $('attendBody').style.display = 'block';
+      $('editParamsBtn').disabled = false;
+      $('editParamsBtn').textContent = '编辑参数';
+      renderAttendBody();
+    }
+
+    // ==================== 步骤3：提交打卡 ====================
+    let submitting = false;   // 请求未返回前禁止重复提交
+
+    function refreshSubmitState() {
+      const ready = !!loginData && !!locationEncrypt;
+      $('attendBtn').disabled = submitting || !ready;
+      if (!loginData) {
+        setPill($('submitStatus'), '', '待提交');
+        $('submitHint').textContent = '未登录状态下不可提交打卡。';
+      } else if (!locationEncrypt) {
+        setPill($('submitStatus'), 'busy', '待选坐标');
+        $('submitHint').textContent = '请先在地图上选点（或手动输入坐标）生成 locationEncrypt。';
+      } else {
+        setPill($('submitStatus'), 'ok', '可提交');
+        $('submitHint').textContent = '坐标与密文已就绪，可以提交打卡。';
+      }
+    }
+
+    $('attendBtn').onclick = async () => {
+      if (submitting) return;
+      if (!loginData) return toast('请先登录', true);
+      if (!locationEncrypt) return toast('请先选择坐标生成 locationEncrypt', true);
+
+      submitting = true;
+      $('attendBtn').disabled = true;
+      $('attendBtn').textContent = '提交中…';
+      setPill($('submitStatus'), 'busy', '提交中…');
+      $('attendResult').textContent = '提交中…';
+
+      try {
+        const r = await fetch(`${API_BASE}/api/attend`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ accessToken: loginData.accessToken, body: currentAttendBody() }),
+        });
+        $('attendResult').textContent =
+          '【addAppAttendRecord】\n' + JSON.stringify(await r.json(), null, 2);
+        toast('打卡请求已完成');
+      } catch (e) {
+        $('attendResult').textContent = '请求异常：' + e.message;
+        toast('请求异常：' + e.message, true);
+      }
+
+      submitting = false;
+      $('attendBtn').textContent = '提交打卡';
+      refreshSubmitState();
+    };
+
+    // ==================== 初始化 ====================
+    // 未登录时参数全部隐藏：先清空 DOM 中的参数内容
+    $('attendBody').textContent = '';
+
+    // 未登录（含登录态丢失、缺少 accessToken）直接回登录页，不允许停留在打卡页
+    const session = readSession();
+    if (session && session.data && session.data.accessToken) {
+      applySession(session);
+    } else {
+      sessionStorage.removeItem(STORAGE_KEY);
+      location.replace('app.html');
+    }
+  </script>
+</body>
+</html>
